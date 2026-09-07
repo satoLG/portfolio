@@ -142,7 +142,10 @@ function isInteractiveSceneScrollTarget(target: EventTarget | null): boolean {
     if (!el) return false;
     return !!el.closest(
         '.settings-panel, .settings-button, .media-player, .player-container, .playlist-items, ' +
-        '.confirm-modal-overlay, .dialog-panel, .dialog-reply-panel, .coin-tooltip, button, input, select, textarea, a, iframe'
+        '.confirm-modal-overlay, .dialog-panel, .dialog-reply-panel, .coin-tooltip, ' +
+        // #waterline-lab is a scrollable overlay of its own — a drag inside it
+        // must scroll the panel, never dive the camera.
+        '#waterline-lab, button, input, select, textarea, a, iframe'
     );
 }
 

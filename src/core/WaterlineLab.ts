@@ -145,7 +145,9 @@ function load(): boolean {
 // ── Panel ────────────────────────────────────────────────────────────────────
 
 let _root: HTMLDivElement | null = null;
+let _body: HTMLDivElement | null = null;
 let _readout: HTMLDivElement | null = null;
+let _collapsed = false;
 let _shownY = NaN;
 const _repaint: (() => void)[] = [];
 
@@ -262,10 +264,18 @@ function build(): void {
         'top:calc(72px + env(safe-area-inset-top,0px))',
         'right:calc(8px + env(safe-area-inset-right,0px))',
         'width:min(280px,80vw)',
-        'max-height:calc(100vh - 140px)',
+        // Deliberately not the full height: on a phone the panel and the
+        // horizon have to be on screen at the same time, or every adjustment
+        // is made blind. Collapse the panel (tap the title) for a clean look.
+        'max-height:min(58vh,calc(100vh - 140px))',
         'overflow-y:auto',
         'z-index:2147483000',
-        'pointer-events:none',
+        // The panel owns its own touches — it has to, to scroll its own body on
+        // a phone. Input.ts excludes #waterline-lab from the camera scroll for
+        // the same reason, so a drag here never also dives the camera.
+        'pointer-events:auto',
+        'overscroll-behavior:contain',
+        '-webkit-overflow-scrolling:touch',
         'font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace',
         'color:#dfe9f5',
         'background:rgba(8,12,18,0.88)',
@@ -282,8 +292,20 @@ function build(): void {
     const bar = document.createElement('div');
     bar.style.cssText = 'display:flex;gap:6px;align-items:center';
     const title = document.createElement('div');
-    title.textContent = 'ÁGUA';
-    title.style.cssText = 'flex:1;letter-spacing:1px;opacity:0.65;font-weight:700';
+    title.style.cssText = 'flex:1;letter-spacing:1px;opacity:0.65;font-weight:700;'
+                        + 'pointer-events:auto;cursor:pointer;padding:2px 0';
+    // Tap the title to collapse to the header line alone. This is the only way
+    // to get the panel out of the way on a phone — there is no keyboard there,
+    // and ✕ (which removes it outright) would need one to bring it back.
+    const paintTitle = () => { title.textContent = _collapsed ? 'ÁGUA ▸' : 'ÁGUA ▾'; };
+    title.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        _collapsed = !_collapsed;
+        try { localStorage.setItem(STORAGE_KEY + '-collapsed', _collapsed ? '1' : '0'); } catch { /* private mode */ }
+        paintTitle();
+        applyCollapsed();
+    });
+    paintTitle();
     bar.append(title, mkButton('✕', disable));
 
     // Camera height is the whole experiment — the artifact only exists in a
@@ -343,9 +365,21 @@ function build(): void {
         mkButton('padrão', () => { _state = defaults(); apply(); for (const p of _repaint) p(); }),
     );
 
-    root.append(bar, readout, parkRow, fixes, swell, diag, foot);
+    const body = document.createElement('div');
+    body.append(readout, parkRow, fixes, swell, diag, foot);
+    _body = body;
+
+    root.append(bar, body);
     document.body.appendChild(root);
     _root = root;
+    applyCollapsed();
+}
+
+/** Collapsed shows the header line only, so the panel can be parked out of the
+ *  way with one tap and brought back with another. */
+function applyCollapsed(): void {
+    if (_body) _body.hidden = _collapsed;
+    if (_root) _root.style.width = _collapsed ? 'auto' : 'min(280px,80vw)';
 }
 
 /** The config block for OceanConfig.ts, with whatever is on screen right now. */
@@ -373,13 +407,11 @@ export const horizonFadeEnd    = ${s.hazeEnd.toFixed(4)};`;
 export function enable(): void {
     if (_enabled) return;
     _enabled = true;
-    localStorage.setItem(STORAGE_KEY + '-open', '1');
     build();
     apply();
 }
 
 export function disable(): void {
-    localStorage.removeItem(STORAGE_KEY + '-open');
     _enabled = false;
     // Leave the scene exactly as the config says, so closing the panel is never
     // itself a change to look at.
@@ -403,10 +435,18 @@ export function Start(): void {
         if (e.key === 'o' || e.key === 'O') toggle();
     });
 
-    const restored = load();
-    const params = new URLSearchParams(location.search);
-    if (params.get('agua') === '1' || localStorage.getItem(STORAGE_KEY + '-open') === '1') enable();
-    else if (restored) _state = defaults();   // saved values only apply with the panel open
+    load();
+    try { _collapsed = localStorage.getItem(STORAGE_KEY + '-collapsed') === '1'; } catch { /* private mode */ }
+
+    // ON BY DEFAULT, on every URL. This is a tuning session, not a feature: the
+    // artifact only exists on a real device at a camera height a few
+    // centimetres wide, so the panel has to be there the moment the page opens
+    // on a phone — where there is no keyboard to press O with and no address
+    // bar anyone wants to type ?agua=1 into. Tap the title to collapse it.
+    //
+    // It must NOT reach visitors. Delete this call (and the module) once the
+    // waterline values are settled — see the OceanConfig block it writes.
+    enable();
 }
 
 export function Update(): void {
