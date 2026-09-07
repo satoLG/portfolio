@@ -26,6 +26,8 @@ export const surfaceVertex =
     uniform float _SurfaceWaveRange;
     uniform float _SurfaceWaveForwardBias;
     uniform float _SurfaceWaveSteepness;
+    uniform float _WaterlineY;
+    uniform float _WaveWaterlineFade;   // camera |Y - waterline| below which the swell flattens (0 = never)
 
     varying vec2 _worldPos;
     varying vec2 _uv;
@@ -49,7 +51,20 @@ export const surfaceVertex =
         float facing = dot(normalize(toCam + vec2(1e-5)), fwd);
         float fwdMask = mix(1.0, smoothstep(-0.15, 0.55, facing), _SurfaceWaveForwardBias);
 
-        float mask = distMask * fwdMask;
+        // ── Waterline taper ──────────────────────────────────────────────────
+        // The swell is a near-camera effect and the camera scrolls straight
+        // through y=0, which puts the EYE INSIDE the wave band: crests rise
+        // above it while troughs stay below, so the surface folds over itself in
+        // screen space and the per-fragment above/below-water test flips from
+        // one wave to the next. That is what tears the horizon into alternating
+        // strips of water and sky. Nothing about the swell reads well from
+        // inside it, so fade it out as the eye approaches sea level and let the
+        // crossing happen across flat water.
+        float camFade = _WaveWaterlineFade > 0.0
+            ? smoothstep(0.0, _WaveWaterlineFade, abs(cameraPosition.y - _WaterlineY))
+            : 1.0;
+
+        float mask = distMask * fwdMask * camFade;
 
         float elevation = 0.0;
         _waveNormal = vec3(0.0);
@@ -90,6 +105,11 @@ export const surfaceFragment =
     uniform float _HorizonFadeStart; // eye distance where the surface starts blending to horizon color
     uniform float _HorizonFadeEnd;   // eye distance where the surface fully matches the horizon color
     uniform float _SurfaceWaveRange; // radius (world units) of the near-camera swell patch discard circle
+    uniform float _WaterlineY;              // canonical sea level
+    uniform float _SurfaceWaterlineFade;    // camera |Y - waterline| below which the whole surface fades out (0 = never)
+    uniform float _HorizonHazeMinDist;      // eye distance before the grazing haze is allowed to apply (0 = everywhere)
+    uniform float _FlatWaterlineBranch;     // 1 = the above/below-water test uses sea level, not this fragment's crest
+    uniform float _DebugTint;               // 1 = paint the patch and the far plane in flat ID colours
 
     // Foam mask — top-down island silhouette rendered at runtime
     uniform sampler2D _FoamMask;
@@ -333,6 +353,19 @@ export const surfaceFragment =
         return normalOffset;
     }
 
+    // Every exit point goes through here so the diagnostic tint has one place to
+    // live. _DebugTint at 0 compiles down to a mix by a uniform zero and costs
+    // nothing worth measuring; at 1 it paints the two meshes in flat ID colours
+    // so it is obvious which one owns a given pixel at the waterline.
+    void oceanOut(vec3 color, float alpha) {
+        #ifdef OCEAN_PATCH
+            vec3 idColor = vec3(1.0, 0.15, 0.55);   // near patch — magenta
+        #else
+            vec3 idColor = vec3(0.15, 0.85, 1.0);   // far flat plane — cyan
+        #endif
+        gl_FragColor = vec4(mix(color, idColor, _DebugTint), mix(alpha, 1.0, _DebugTint));
+    }
+
     void main()
     {
         // Near-camera wave patch: complementary circular discard. The main
@@ -355,6 +388,18 @@ export const surfaceFragment =
 
         float edgeFade = calcEdgeFade(_worldPos);
         if (edgeFade <= 0.0) discard;
+
+        // Waterline dissolve: fade the whole surface out as the eye approaches
+        // sea level. Folded into edgeFade because that already multiplies every
+        // alpha this shader writes, above water and below. The crossing is sold
+        // by the screen-space over/under tint (PostProcess.ts), not by this
+        // mesh, so there is a band where the mesh can simply stop existing
+        // rather than be looked at edge-on. 0 = never fade (the mesh is drawn at
+        // every camera height, as before).
+        if (_SurfaceWaterlineFade > 0.0) {
+            edgeFade *= smoothstep(0.0, _SurfaceWaterlineFade, abs(cameraPosition.y - _WaterlineY));
+            if (edgeFade <= 0.0) discard;
+        }
 
         float foam = calcFoam(_worldPos);
         
@@ -385,7 +430,15 @@ export const surfaceFragment =
         // _worldPos.y is the ocean fragment's world Z (varying = worldPos.xz).
         float edgeFoamRaw = calcEdgeFoam(screenUv, _worldPos.y);
 
-        if (cameraPosition.y > _elevation)
+        // Which side of the water this fragment is seen from. Per-fragment
+        // (_elevation) is the physically right answer and the only one that
+        // matters at any normal camera height — but with the eye inside the wave
+        // band it flips crest by crest, so neighbouring pixels of the same swell
+        // take opposite branches and the horizon comes apart into strips.
+        // _FlatWaterlineBranch decides it once, at sea level, for the whole
+        // surface instead.
+        float branchLevel = mix(_elevation, _WaterlineY, _FlatWaterlineBranch);
+        if (cameraPosition.y > branchLevel)
         {
             // Horizon haze driven by the view's grazing angle, NOT distance. The
             // ocean-plane edge and any grazing-reflection speck always sit where the
@@ -401,6 +454,16 @@ export const surfaceFragment =
             // horizon" — which forced full haze (and a dead-flat normal) across the
             // entire underwater upward view, wiping out the visible wave normal.
             float horizonHaze = 1.0 - smoothstep(_HorizonFadeStart, _HorizonFadeEnd, max(0.0, -viewDir.y));
+            // The grazing angle alone stops discriminating once the eye is at
+            // sea level: from there EVERY fragment past a few units is grazing,
+            // so the haze stops being a thin veil over the plane's far edge and
+            // paints half the ocean sky-coloured — with the near swell punching
+            // water-coloured crests through it. The far edge it exists to hide
+            // is always far away, so gating it on eye distance costs nothing
+            // where it works and removes it where it does not. 0 = no gate.
+            if (_HorizonHazeMinDist > 0.0) {
+                horizonHaze *= smoothstep(_HorizonHazeMinDist * 0.5, _HorizonHazeMinDist, viewLen);
+            }
             normal = normalize(mix(normal, vec3(0.0, 1.0, 0.0), horizonHaze));
 
             // fresnelBase: raw Fresnel curve — approaches 0 directly overhead.
@@ -436,7 +499,7 @@ export const surfaceFragment =
             float combinedFoam = max(foam, edgeFoam);
             float physicsAlpha = max(max(reflectivity, fog), combinedFoam);
             float blurAlpha = _WaterBlurOpacity * (1.0 - foam);
-            gl_FragColor = vec4(surface, max(mix(physicsAlpha, 1.0, _SurfaceOpacity), blurAlpha) * edgeFade);
+            oceanOut(surface, max(mix(physicsAlpha, 1.0, _SurfaceOpacity), blurAlpha) * edgeFade);
             return;
         }
 
@@ -474,14 +537,14 @@ export const surfaceFragment =
             vec3 foamColor = _EdgeFoamColor;
             vec3 finalColor = mix(mix(rColor, light, t), foamColor, underwaterFoam);
 
-            gl_FragColor = vec4(finalColor, max(edgeFade * underwaterOpacity, underwaterFoam));
+            oceanOut(finalColor, max(edgeFade * underwaterOpacity, underwaterFoam));
             return;
         }
 
         vec3 foamColor = _EdgeFoamColor;
         vec3 finalColor = mix(light, foamColor, underwaterFoam);
 
-        gl_FragColor = vec4(finalColor, max(t * edgeFade * underwaterOpacity, underwaterFoam));
+        oceanOut(finalColor, max(t * edgeFade * underwaterOpacity, underwaterFoam));
     }
 `;
 

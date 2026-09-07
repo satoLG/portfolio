@@ -12,7 +12,6 @@ const translations: Record<Language, TranslationDict> = {
     'en-us': {
         // Settings tabs
         'tab.audio': 'Audio',
-        'tab.graphics': 'Graphics',
         'tab.misc': 'Misc',
         'tab.language': 'Language',
         'tab.credits': 'Credits',
@@ -24,9 +23,7 @@ const translations: Record<Language, TranslationDict> = {
         'settings.character': 'Pug',
 
         // Graphics settings
-        'settings.quality': 'Quality',
         'settings.preset': 'Preset',
-        'settings.low': 'Low',
         'settings.custom': 'Custom',
         'settings.high': 'High',
         'settings.antialias': 'Antialias',
@@ -196,7 +193,6 @@ const translations: Record<Language, TranslationDict> = {
     'pt-br': {
         // Settings tabs
         'tab.audio': 'Áudio',
-        'tab.graphics': 'Gráficos',
         'tab.misc': 'Outros',
         'tab.language': 'Idioma',
         'tab.credits': 'Créditos',
@@ -208,9 +204,7 @@ const translations: Record<Language, TranslationDict> = {
         'settings.character': 'Pug',
 
         // Graphics settings
-        'settings.quality': 'Qualidade',
         'settings.preset': 'Predefinição',
-        'settings.low': 'Baixo',
         'settings.custom': 'Personalizado',
         'settings.high': 'Alto',
         'settings.antialias': 'Antialias',
