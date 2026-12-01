@@ -50,6 +50,15 @@ Everything runs in a single WebGL canvas with custom GLSL shaders injected via `
 | Animations | [Bezier Easing](https://github.com/gre/bezier-easing) |
 | Testing / Capture | Playwright + Puppeteer |
 | Asset pipeline | sharp, @gltf-transform |
+| Hosting | [Vercel](https://vercel.com/), static files only |
+
+---
+
+## Deployment
+
+Live at **[leosato.dev.br](https://leosato.dev.br)**. The site is a static Vite build hosted on Vercel: there is **no backend** of its own — no server, API or database. Everything (rendering, physics, audio) runs in the browser, and the service worker keeps it working offline.
+
+Looking for the backend side? The chat with Sato Agent at [satoagents.dev.br](https://satoagents.dev.br) is a separate project, [satoLG/sato-agents-lab](https://github.com/satoLG/sato-agents-lab): a Python/Flask app published through Cloudflare Tunnel.
 
 ---
 
