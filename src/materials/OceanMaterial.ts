@@ -59,6 +59,15 @@ export const surfaceWaveRangeUniform       = new Uniform(OceanConfig.surfaceWave
 export const surfaceWaveForwardBiasUniform = new Uniform(OceanConfig.surfaceWaveForwardBias);
 export const surfaceWaveSteepnessUniform   = new Uniform(OceanConfig.surfaceWaveSteepness);
 
+// Waterline-crossing levers — see the block of the same name in OceanConfig.
+// All four are live-tunable from the waterline overlay (WaterlineLab.ts).
+export const waveWaterlineFadeUniform    = new Uniform(OceanConfig.waveWaterlineFade);
+export const surfaceWaterlineFadeUniform = new Uniform(OceanConfig.surfaceWaterlineFade);
+export const horizonHazeMinDistUniform   = new Uniform(OceanConfig.horizonHazeMinDist);
+export const flatWaterlineBranchUniform  = new Uniform(OceanConfig.flatWaterlineBranch);
+/** Diagnostic only: 1 paints the near patch magenta and the far plane cyan. */
+export const debugTintUniform            = new Uniform(0);
+
 // Foam mask — generated at runtime from island silhouette
 export const foamMaskUniform         = new Uniform(null as Texture | null);         // Top-down silhouette texture
 export const foamMaskCenterUniform   = new Uniform(new Vector2(0.0, 0.0));          // World XZ center — overwritten by setFoamMask()
@@ -278,6 +287,12 @@ export function Start(): void
         _SurfaceWaveRange: surfaceWaveRangeUniform,
         _SurfaceWaveForwardBias: surfaceWaveForwardBiasUniform,
         _SurfaceWaveSteepness: surfaceWaveSteepnessUniform,
+        _WaterlineY: waterlineYUniform,
+        _WaveWaterlineFade: waveWaterlineFadeUniform,
+        _SurfaceWaterlineFade: surfaceWaterlineFadeUniform,
+        _HorizonHazeMinDist: horizonHazeMinDistUniform,
+        _FlatWaterlineBranch: flatWaterlineBranchUniform,
+        _DebugTint: debugTintUniform,
         _FoamMask: foamMaskUniform,
         _FoamMaskCenter: foamMaskCenterUniform,
         _FoamMaskSize: foamMaskSizeUniform,

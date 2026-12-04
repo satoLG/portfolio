@@ -408,58 +408,31 @@ export function Start(): void {
     // Current settings for initial UI state
     const curPixel = pixelSizeValue;
 
-    // ── Graphics settings ──────────────────────────────────────────────────────────
-    function loadQ(key: string, def: string): string { return localStorage.getItem('portfolio-q-' + key) ?? def; }
-    function saveQ(key: string, val: string): void  { localStorage.setItem('portfolio-q-' + key, val); }
-
-    // Initial tier: a remembered choice always wins; otherwise LOW.
-    //
-    // Low is the scene's default now. The two tiers differ only by the prop
-    // material (see applyQualityPreset), and the cheap one is what the scene is
-    // tuned to look like — 'high' is the opt-in for PBR props on a machine with
-    // headroom. The device-capability guess no longer has a say: it existed to
-    // spare weak hardware the expensive settings, and there are no longer any
-    // expensive settings behind this switch to spare it from.
-    // Guards against a stale 'medium' value from before that tier was removed.
-    const _persistedQuality = localStorage.getItem('portfolio-q-quality');
-    const curGfx: { quality: string } = {
-        quality: (_persistedQuality === 'low' || _persistedQuality === 'high')
-            ? _persistedQuality
-            : 'low',
-    };
-
+    // ── Scene graphics defaults ────────────────────────────────────────────────
     /**
-     * The two tiers now differ by ONE thing: the prop material.
+     * The scene's one and only graphics configuration.
      *
-     * 'low' used to drop the pixel ratio to 1, switch shadows off, shrink the
-     * shadow map to 256 and kill the caustics as well — five changes at once,
-     * which made it impossible to know what any of them was actually worth. The
-     * question worth answering is whether the cheap material alone is enough,
-     * and it can only be answered if the material is the only variable.
+     * There used to be a low/high switch in the settings panel here. By the end
+     * it moved exactly ONE thing — the prop material — because every other lever
+     * it once pulled (pixel ratio, shadows, shadow-map size, caustics) had been
+     * pinned to the same value in both branches while that material question was
+     * being answered. The answer was yes: the cheap material is what the scene is
+     * tuned to look like, so it simply becomes the scene's material and the
+     * switch stops needing to exist.
      *
-     * So everything else is held at the high-tier values in both branches. If
-     * the answer turns out to be yes, this switch stops needing to exist and
-     * Lambert simply becomes the scene's material.
+     * These calls stay because they are the values the scene expects at startup,
+     * not because anything can still change them: setCausticsScale(1) in
+     * particular overrides OceanMaterial's mobile default of 0, which has been
+     * the effective behaviour on every device since this ran unconditionally.
      */
-    function applyQualityPreset(preset: string): void {
-        // Held identical across both tiers — deliberately not folded into a
-        // shared call, so it stays obvious that the two branches differ by one
-        // line and nothing else.
+    function applySceneGraphicsDefaults(): void {
         setDPR(2);
         setShadowsEnabled(true);
         setShadowResolution(2048);
         setCausticsScale(1);
-
-        switch (preset) {
-            case 'low':
-                setPropMaterials('lambert');   // cheap diffuse lighting on props
-                break;
-            case 'high':
-                setPropMaterials('standard');
-                break;
-        }
+        setPropMaterials('lambert');   // cheap diffuse lighting on props
     }
-    applyQualityPreset(curGfx.quality);
+    applySceneGraphicsDefaults();
 
     const currentLanguage = localStorage.getItem('portfolio-language') || 'en-us';
     const natureVol = Math.round(getNatureVolume() * 100);
@@ -469,7 +442,7 @@ export function Start(): void {
     
     // Restore tab states from localStorage
     const savedTabStates = localStorage.getItem('portfolio-settings-tabs');
-    const tabStates = savedTabStates ? JSON.parse(savedTabStates) : { audio: false, graphics: false, misc: false, language: false };
+    const tabStates = savedTabStates ? JSON.parse(savedTabStates) : { audio: false, misc: false, language: false };
     
     settingsPanel.innerHTML = `
         <div class="settings-tab${tabStates.audio ? ' open' : ''}" data-tab="audio">
@@ -500,27 +473,6 @@ export function Start(): void {
                 </div>
             </div>
         </div>
-        <div class="settings-tab${tabStates.graphics ? ' open' : ''}" data-tab="graphics">
-            <button class="settings-tab-header">
-                <span data-i18n="tab.graphics">${t('tab.graphics')}</span>
-                ${tabArrowSvg}
-            </button>
-            <div class="settings-tab-content">
-                <div class="settings-row" style="padding-bottom:2px">
-                    <span class="settings-label" data-i18n="settings.quality">${t('settings.quality')}</span>
-                </div>
-                <div class="settings-row" style="padding-top:2px">
-                    <div class="settings-mode-switch quality-switch">
-                        <button class="mode-option${curGfx.quality === 'low' ? ' active' : ''}" data-value="low" data-i18n="settings.low">${t('settings.low')}</button>
-                        <button class="mode-option${curGfx.quality === 'high' ? ' active' : ''}" data-value="high" data-i18n="settings.high">${t('settings.high')}</button>
-                    </div>
-                </div>
-                <div class="settings-row" style="padding-top:6px;display:flex;align-items:center;justify-content:flex-end">
-                    <span class="fps-counter">-- FPS</span>
-                </div>
-
-            </div>
-        </div>
         <div class="settings-tab${tabStates.misc ? ' open' : ''}" data-tab="misc">
             <button class="settings-tab-header">
                 <span data-i18n="tab.misc">${t('tab.misc')}</span>
@@ -546,6 +498,9 @@ export function Start(): void {
                         <button class="mode-option${colorFilterValue === 'bw' ? ' active' : ''}" data-value="bw" data-i18n="settings.bw">${t('settings.bw')}</button>
                         <button class="mode-option${colorFilterValue === 'sepia' ? ' active' : ''}" data-value="sepia" data-i18n="settings.sepia">${t('settings.sepia')}</button>
                     </div>
+                </div>
+                <div class="settings-row" style="padding-top:6px;display:flex;align-items:center;justify-content:flex-end">
+                    <span class="fps-counter">-- FPS</span>
                 </div>
             </div>
         </div>
@@ -807,20 +762,6 @@ export function Start(): void {
         }
     });
     
-    // ---- Graphics Controls ----
-    const qualitySwitch = settingsPanel.querySelector('.quality-switch') as HTMLElement;
-    qualitySwitch.querySelectorAll('.mode-option').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const value = (btn as HTMLElement).dataset.value || 'high';
-            qualitySwitch.querySelectorAll('.mode-option').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            curGfx.quality = value;
-            saveQ('quality', value);
-            applyQualityPreset(value);
-        });
-    });
-
     _fpsCounterEl = settingsPanel.querySelector('.fps-counter') as HTMLElement | null;
 
     // ---- Misc Controls: Pixelation Mode Switch ----
@@ -871,7 +812,7 @@ let _lastBlendClass: 'day' | 'night' = 'day';
 const DAY_NIGHT_STEPS = 24;
 let _lastBlendStep = -1;
 
-// Live FPS readout shown in the settings graphics tab.
+// Live FPS readout shown at the bottom of the settings misc tab.
 let _fpsCounterEl: HTMLElement | null = null;
 let _fpsShown = -1;
 

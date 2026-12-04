@@ -64,6 +64,44 @@ export const surfaceWaveSteepness   = 0.2000; // blend of the cross wave layer �
 // a real depth-buffer fix risks breaking fish/bubble occlusion against rocks
 // elsewhere and needs visual verification this environment can't do.
 
+// ── Waterline crossing ───────────────────────────────────────────────────────
+// The camera scrolls straight through y=0, and for the fraction of a second the
+// eye sits INSIDE the swell (amplitude 0.05, so a band roughly ±0.06 around sea
+// level) the far horizon comes apart: crests rise above the eye while troughs
+// stay below it, the surface folds over itself in screen space with no depth
+// buffer to sort the folds, the per-fragment above/below-water branch flips from
+// one wave to the next, and the grazing-angle horizon haze — which cannot tell
+// "at the horizon" from "seen from sea level" — paints whatever is left over in
+// sky colour. The result reads as strips of sky and horizon between the waves.
+//
+// Four independent levers, each 0 = off (the behaviour before they existed).
+// Tune them live with the waterline overlay (?agua=1, or the O key), which also
+// prints this block back out with whatever is on screen.
+export const waveWaterlineFade    = 0.1500;  // camera |Y| band where the swell tapers to flat water
+export const surfaceWaterlineFade = 0.0000;  // camera |Y| band where the surface mesh dissolves entirely
+export const horizonHazeMinDist   = 120.0000; // eye distance (world units) before the grazing haze may apply
+export const flatWaterlineBranch  = 0;       // 1 = decide above/below water at sea level, not per crest
+// Why these two are on and the other two are not:
+//
+// horizonHazeMinDist is the one aimed at the reported screenshot. The camera
+// there is a little ABOVE the line, too high for the eye to be inside the swell
+// — but high enough that -viewDir.y crosses horizonFadeEnd (0.018) somewhere
+// around 15–20 units, which is exactly where the swell patch lives. Crests and
+// troughs then land on opposite sides of that threshold, so the haze switches on
+// and off along the wave and paints the gaps between them in sky colour. Gating
+// it past 120 units keeps it doing the job it was written for — every edge of
+// the 400×400 plane is at least 200 units from the camera — while removing it
+// from the water the swell can reach.
+//
+// waveWaterlineFade covers the narrower case where the eye is literally between
+// the crests (|Y| < ~0.06 at amplitude 0.05). 0.15 is deliberately small: the
+// swell exists to give the crossing a wavy silhouette, so it must stay for the
+// whole approach and only give up in the last few centimetres.
+//
+// surfaceWaterlineFade (dissolve the mesh entirely at the line) and
+// flatWaterlineBranch (decide above/below once, at sea level) are the heavier
+// hammers and are left off — try them in the overlay before shipping either.
+
 // ── Ocean Surface ─────────────────────────────────────────────────────────────
 export const surfaceColor   = { r: 0.0000, g: 1.1800, b: 1.1700 }; // RGB tint (1,1,1 = no tint)
 export const surfaceOpacity = 0.8500;

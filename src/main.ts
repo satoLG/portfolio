@@ -5,6 +5,7 @@ import * as CONTROL from "./core/Control";
 import * as UI from "./core/UI";
 import * as CABANA_EXIT from "./core/CabanaExit";
 import * as DEBUG from "./core/Debug";
+import * as WATERLINE_LAB from "./core/WaterlineLab";
 import * as SETTINGS from "./shaders/Settings"
 import "./style.css";
 
@@ -29,6 +30,7 @@ CONTROL.Start();
 UI.Start();
 CABANA_EXIT.Start();
 DEBUG.Start();
+WATERLINE_LAB.Start();
 
 // Cap the render loop at 60 FPS. High refresh-rate displays (120Hz+) would
 // otherwise drive the scene update/render cycle at the monitor's native rate,
@@ -70,6 +72,7 @@ function UpdateFrame(now: number): void
     CONTROL.Update();
     UI.Update();
     CABANA_EXIT.Update();
+    WATERLINE_LAB.Update();
     DEBUG.Update();
 
     DEBUG.End();
